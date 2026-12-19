@@ -14,6 +14,7 @@ import type {
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 type Fase = "inicial" | "volando" | "entregada";
+type Vista = "formulario" | "resultado";
 type Entrega = { carta: CartaPublica; respuesta: string };
 
 const LIMITE_RECIENTES = 20;
@@ -28,6 +29,7 @@ export default function ExperienciaCartas({ cartasIniciales }: Props) {
   const [cartas, setCartas] = useState<CartaReciente[]>(cartasIniciales);
   const [pestana, setPestana] = useState<Pestana>("postal");
   const [fase, setFase] = useState<Fase>("inicial");
+  const [vista, setVista] = useState<Vista>("formulario");
   const [entrega, setEntrega] = useState<Entrega | null>(null);
 
   const reducido = useReducedMotion();
@@ -121,6 +123,7 @@ export default function ExperienciaCartas({ cartasIniciales }: Props) {
         () => {
           setEntrega(envio);
           setFase("entregada");
+          setVista("resultado");
           void refrescarCartas();
         },
         reducido ? DURACION_BREVE_MS : DURACION_VUELO_MS,
@@ -131,17 +134,43 @@ export default function ExperienciaCartas({ cartasIniciales }: Props) {
     [reducido, refrescarCartas],
   );
 
+  const volverAlFormulario = useCallback(() => {
+    if (temporizador.current !== null) {
+      window.clearTimeout(temporizador.current);
+      temporizador.current = null;
+    }
+    setPestana("postal");
+    setFase("inicial");
+    setEntrega(null);
+    setVista("formulario");
+    window.scrollTo({ top: 0, behavior: reducido ? "auto" : "smooth" });
+  }, [reducido]);
+
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-[1.05fr_1fr] lg:items-start">
-        <FormularioCarta ocupado={fase === "volando"} onEnviar={enviarCarta} />
-        <Buzon
-          cartas={cartas}
-          entrega={entrega}
-          fase={fase}
-          pestana={pestana}
-          onCambiarPestana={setPestana}
-        />
+      <div className="mx-auto w-full max-w-2xl">
+        {vista === "formulario" ? (
+          <FormularioCarta ocupado={fase === "volando"} onEnviar={enviarCarta} />
+        ) : (
+          <div className="flex flex-col gap-5">
+            <Buzon
+              cartas={cartas}
+              entrega={entrega}
+              fase={fase}
+              pestana={pestana}
+              onCambiarPestana={setPestana}
+            />
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={volverAlFormulario}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-dorado/50 bg-pino px-5 py-2.5 text-sm font-extrabold text-crema shadow-[0_10px_20px_-12px_rgba(8,37,29,0.9)] transition hover:-translate-y-0.5 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-dorado active:translate-y-0"
+              >
+                ← Escribir otra carta
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {fase === "volando" && !reducido ? <VueloCarta /> : null}

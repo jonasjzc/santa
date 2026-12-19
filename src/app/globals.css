@@ -224,6 +224,19 @@ body {
     outline-offset: 2px;
   }
 
+  .chip[aria-pressed="true"] {
+    background-color: var(--color-pino);
+    border-color: var(--color-pino);
+    color: var(--color-crema);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .chip[aria-pressed="true"]:hover:not(:disabled) {
+    background-color: var(--color-pino);
+    border-color: var(--color-dorado);
+    transform: translateY(-1px);
+  }
+
   .chip:disabled {
     opacity: 0.45;
     cursor: not-allowed;

@@ -27,14 +27,14 @@ Ofrecer una experiencia navideña cálida y mágica, cómoda en celular, donde u
 ### Formulario
 
 - Campos **“Tu nombre”**, **“Tu ciudad”** y **“Tu carta para Santa”** con etiquetas visibles, autocompletado y validación accesible (`aria-invalid`, `aria-describedby`, mensajes por campo en español).
-- **Chips de sugerencias** para empezar a escribir (“Querido Santa, este año…”, “Me porté muy bien porque…”, “Lo que más deseo es…”, “Gracias por la nieve y…”, “Te cuento un secreto…”): insertan texto en la posición del cursor y se deshabilitan cuando ya no caben en el límite.
+- **Chips de sugerencias** para empezar a escribir (“Querido Santa, este año…”, “Me porté muy bien porque…”, “Lo que más deseo es…”, “Gracias por la nieve y…”, “Te cuento un secreto…”): son excluyentes (uno u otro), reemplazan la sugerencia activa conservando el texto adicional, se desactivan al pulsarlos de nuevo y se deshabilitan cuando ya no caben en el límite.
 - **Contador de caracteres** `X / 500` con `aria-live="polite"` y aviso visual al acercarse al límite; el texto se corta en 500 caracteres.
 - **Botón “Enviar carta al Polo Norte”** con estado de carga y bloqueo mientras se envía o vuela la carta.
 - Validación compartida cliente/servidor en `src/lib/validacion.ts`: los tres campos son obligatorios, nombre hasta 60 caracteres, ciudad hasta 80 y carta hasta 500. El servidor rechaza además cuerpos mayores a 8 KB y JSON inválido.
-- Al enviar:
-  1. Se muestra una **pantalla completa de carga** del color de la noche con el mensaje **“Los elfos están entregando tu carta…”** arriba, la ilustración de vuelo (`public/ilustracion-santa-vuelo.svg`) columpiándose en el centro y unos puntitos dorados con “Volando hacia el buzón del Polo Norte” debajo.
-  2. Un **avión de papel** cruza la pantalla entre copos y destellos hacia el buzón (trayectoria distinta en escritorio y móvil).
-  3. Al aterrizar, la pantalla de vuelo desaparece y la postal se revela con una transición suave; el foco pasa al título de la respuesta.
+- Flujo por **cards** en una sola columna (mismo comportamiento en móvil y escritorio):
+  1. Primero se muestra únicamente la card del **formulario**.
+  2. Al enviar, se muestra una **pantalla completa de carga** del color de la noche con el mensaje **“Los elfos están entregando tu carta…”** arriba, la ilustración de vuelo (`public/ilustracion-santa-vuelo.svg`) columpiándose en el centro, unos puntitos dorados con “Volando hacia el buzón del Polo Norte” debajo y un **avión de papel** que cruza la pantalla entre copos y destellos hacia el buzón (trayectoria distinta en escritorio y móvil).
+  3. Al aterrizar, la pantalla de vuelo desaparece y se muestra la card del **buzón** con la postal revelada (y sus pestañas “Postal de Santa” / “Cartas recientes”), más un botón **“← Escribir otra carta”** para volver a la card del formulario.
   - Con `prefers-reduced-motion` no hay vuelo ni nieve: la postal aparece con un fundido breve (~150 ms) tras ~300 ms.
 - Envío real por `POST /api/carta`; errores de red o de validación se muestran sin perder lo escrito.
 
@@ -60,7 +60,7 @@ Ofrecer una experiencia navideña cálida y mágica, cómoda en celular, donde u
 - Nieve animada en tres intensidades con posiciones deterministas, estrellas titilantes, pinos en silueta y muñecos de nieve en el fondo (ocultos en móvil).
 - Paneles tipo **pergamino** con rodillo de madera, papel envejecido y doble filete decorativo.
 - Pestañas del buzón accesibles por teclado (`role="tablist"`, flechas ←/→, Home/End).
-- Pestañas y paneles se apilan en móvil (formulario primero), con objetivos táctiles de al menos 44 px e inputs a 16 px.
+- Cada paso vive en su propia card centrada (`max-w-2xl`) tanto en móvil como en escritorio, con objetivos táctiles de al menos 44 px e inputs a 16 px.
 
 ---
 
@@ -151,7 +151,7 @@ Notas:
 
 - El SDK se inicializa con `new GoogleGenAI({ enterprise: true, project, location })` (Gemini platform, ex Vertex AI) y sin `apiKey`.
 - Si el proyecto o la ubicación no están definidos, o la llamada falla/timeout, `generarRespuesta()` devuelve la respuesta de una plantilla de respaldo y el flujo de envío no se rompe.
-- La petición usa la Interactions API (`ai.interactions.create`) con `system_instruction`, `store: false`, `thinking_level: "low"`, `max_output_tokens: 700` y timeout de 12 s.
+- La petición usa la Interactions API (`ai.interactions.create`) con `system_instruction`, `store: false`, `thinking_level: "low"`, `max_output_tokens: 2048`, timeout de 12 s y reintentos deshabilitados.
 
 Probar la API directamente:
 
@@ -220,7 +220,7 @@ gcloud run deploy correspondencia-santa \
 
 ## Decisiones tomadas
 
-- **Respuesta de Santa con Gemini y plantillas de respaldo**: `generarRespuesta()` en `src/lib/santa.ts` es `async` y primero llama al modelo mediante el SDK oficial `@google/genai` usando la Interactions API (`ai.interactions.create`), siguiendo la documentación vigente del SDK. El cliente se crea con `enterprise: true`, `project` y `location` (Gemini platform, antes Vertex AI) y **sin `apiKey`**, de modo que la autenticación corre por ADC: cuenta de servicio en Cloud Run o `gcloud auth application-default login` en local. Proyecto, ubicación y modelo salen de `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` y `GEMINI_MODEL` (por defecto `gemini-4-hydrogen`). El `system_instruction` define a Santa como cálido, cariñoso, ingenioso y festivo, que responde en el mismo idioma de la carta, usa nombre y ciudad, puede mencionar elfos/Rodolfo/trineo y escribe como máximo 3 párrafos en texto plano, sin datos personales ni menciones a IA. La petición envía `store: false` (no guardar la carta en el servicio), `thinking_level: "low"` y `max_output_tokens: 700`, con timeout de 12 s; no se usan parámetros deprecados (`temperature` está marcado como deprecado en la Interactions API) y la respuesta se normaliza a máximo 3 párrafos. Ante cualquier fallo (llamada fallida, timeout, sin credenciales o sin variables de entorno) se usa la respuesta de las 8 plantillas en español, elegidas de forma determinista con un hash FNV-1a + mezcla (murmur) de nombre, ciudad y carta, con la misma firma y el mismo flujo de envío.
+- **Respuesta de Santa con Gemini y plantillas de respaldo**: `generarRespuesta()` en `src/lib/santa.ts` es `async` y primero llama al modelo mediante el SDK oficial `@google/genai` usando la Interactions API (`ai.interactions.create`), siguiendo la documentación vigente del SDK. El cliente se crea con `enterprise: true`, `project` y `location` (Gemini platform, antes Vertex AI) y **sin `apiKey`**, de modo que la autenticación corre por ADC: cuenta de servicio en Cloud Run o `gcloud auth application-default login` en local. Proyecto, ubicación y modelo salen de `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` y `GEMINI_MODEL` (por defecto `gemini-4-hydrogen`). El `system_instruction` define a Santa como cálido, cariñoso, ingenioso y festivo, que responde en el mismo idioma de la carta, usa nombre y ciudad, puede mencionar elfos/Rodolfo/trineo y escribe como máximo 3 párrafos en texto plano, sin datos personales ni menciones a IA. La petición envía `store: false` (no guardar la carta en el servicio), `thinking_level: "low"` y `max_output_tokens: 2048` (los tokens de pensamiento comparten presupuesto con la salida; 700 cortaba respuestas), con timeout de 12 s y reintentos deshabilitados para caer rápido al respaldo si hay error (p. ej. 429); no se usan parámetros deprecados (`temperature` está marcado como deprecado en la Interactions API) y la respuesta se normaliza a máximo 3 párrafos. Si la interacción vuelve con un estado distinto de `completed`, se descarta y se usa una plantilla de respaldo para no mostrar respuestas cortadas. Ante cualquier fallo (llamada fallida, timeout, sin credenciales o sin variables de entorno) se usa la respuesta de las 8 plantillas en español, elegidas de forma determinista con un hash FNV-1a + mezcla (murmur) de nombre, ciudad y carta, con la misma firma y el mismo flujo de envío.
 - **Cartas guardadas en Cloud Firestore**: `src/lib/firestore.ts` inicializa el cliente de forma diferida con `projectId` desde `GOOGLE_CLOUD_PROJECT`; `src/lib/cartas.ts` guarda cada carta en la colección `cartas` con `createdAt` del servidor (`FieldValue.serverTimestamp()`) y lee las 20 más recientes ordenadas descendentes. Si el guardado falla, el error se registra en logs y la respuesta de Santa igual se devuelve al usuario.
 - **Endpoints de lectura**: `GET /api/cartas` devuelve las 20 cartas recientes con `id`, `nombre`, `ciudad`, `respuesta` y `createdAt` para la pestaña “Cartas recientes”; `GET /api/carta` mantiene las 8 más recientes en el formato público anterior sin la respuesta de Santa.
 - **Animaciones sin dependencias**: se usan keyframes CSS y estado de React en lugar de una librería de animación; el avión de papel tiene trayectorias responsivas y todo el movimiento se desactiva o acorta con `prefers-reduced-motion`. El pulso de Rodolfo y el brillo del botón solo corren con movimiento permitido.
@@ -228,7 +228,7 @@ gcloud run deploy correspondencia-santa \
 - **Render dinámico**: la página principal es dinámica para leer el buzón vigente desde el servidor; las respuestas de la API se envían con `Cache-Control: no-store`.
 - **Accesibilidad y móvil primero**: etiquetas asociadas, pestañas con semántica ARIA y navegación por teclado, mensajes de error y contador con regiones live, foco gestionado al revelar la postal, objetivos táctiles de 44 px o más y sin desbordamiento horizontal en 390 px.
 - **Sin cuentas ni autenticación**: se prioriza una experiencia simple, sin cuentas ni formularios extensos; la validación y el límite de tamaño se hacen en el borde de la API y Firestore solo se usa desde el servidor.
-- **Diseño tipo pergamino**: paneles con rodillo de madera, bordes irregulares, papel envejecido y detalles de madera; paleta pino, arándano, crema, dorado y azul noche con contraste alto en textos.
+- **Diseño tipo pergamino y flujo por cards**: paneles con rodillo de madera, bordes irregulares, papel envejecido y detalles de madera; un solo card visible por paso (formulario → vuelo → buzón con botón para volver a escribir) para una UX clara en móvil y escritorio; paleta pino, arándano, crema, dorado y azul noche con contraste alto en textos.
 
 ---
 

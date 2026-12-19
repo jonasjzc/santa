@@ -204,7 +204,7 @@ function PostalSanta({ entrega, enfocar }: { entrega: Entrega; enfocar: boolean 
           tabIndex={-1}
           className="font-display text-xl leading-tight font-semibold text-pino outline-none sm:text-2xl"
         >
-          La respuesta de Santa
+          Santa te escribió desde el Polo Norte
         </h3>
         <p className="mt-1 text-xs font-extrabold tracking-[0.14em] text-oro-texto uppercase">
           Para {entrega.carta.nombre} · {entrega.carta.ciudad}

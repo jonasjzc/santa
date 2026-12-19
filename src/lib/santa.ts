@@ -5,6 +5,7 @@ import { MAX_CIUDAD, MAX_NOMBRE } from "./validacion";
 const MODELO_POR_DEFECTO = "gemini-4-hydrogen";
 const TIEMPO_LIMITE_MS = 12000;
 const MAX_PARRAFOS = 3;
+const MAX_TOKENS_SALIDA = 2048;
 
 const INSTRUCCIONES_SANTA = [
   "Eres Santa Claus y respondes la carta que te escribió un niño o una niña desde su ciudad.",
@@ -99,12 +100,20 @@ async function respuestaDeGemini({ nombre, ciudad, carta }: EntradaCarta): Promi
         input: `Carta de ${nombre} desde ${ciudad}:\n"""\n${carta}\n"""`,
         store: false,
         generation_config: {
-          max_output_tokens: 700,
+          max_output_tokens: MAX_TOKENS_SALIDA,
           thinking_level: "low",
         },
       },
-      { timeout_ms: TIEMPO_LIMITE_MS },
+      { timeout_ms: TIEMPO_LIMITE_MS, retries: { strategy: "none" } },
     );
+
+    if (interaccion.status && interaccion.status !== "completed") {
+      console.warn(
+        "Gemini devolvió una interacción incompleta; se usará una plantilla de respaldo.",
+        interaccion.status,
+      );
+      return null;
+    }
 
     return limpiarRespuesta(interaccion.output_text);
   } catch (error) {

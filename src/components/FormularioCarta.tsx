@@ -24,6 +24,7 @@ export default function FormularioCarta({ ocupado, onEnviar }: Props) {
   const [carta, setCarta] = useState("");
   const [errores, setErrores] = useState<ErroresCarta>({});
   const [enviando, setEnviando] = useState(false);
+  const [sugerenciaActiva, setSugerenciaActiva] = useState<string | null>(null);
 
   const nombreRef = useRef<HTMLInputElement>(null);
   const ciudadRef = useRef<HTMLInputElement>(null);
@@ -43,23 +44,32 @@ export default function FormularioCarta({ ocupado, onEnviar }: Props) {
     });
   }
 
-  function agregarSugerencia(texto: string) {
+  function resultadoSugerencia(texto: string): string {
+    let resto = carta;
+    if (sugerenciaActiva && carta.startsWith(sugerenciaActiva)) {
+      resto = carta.slice(sugerenciaActiva.length).trimStart();
+    }
+
+    if (texto === sugerenciaActiva) return resto;
+    if (!resto) return `${texto} `;
+    return `${texto} ${resto}`;
+  }
+
+  function aplicarSugerencia(texto: string) {
+    const resultado = resultadoSugerencia(texto);
+    if (resultado.length > LIMITE_CARTA) return;
+
+    const esActiva = texto === sugerenciaActiva;
     const area = cartaRef.current;
-    const inicio = area?.selectionStart ?? carta.length;
-    const fin = area?.selectionEnd ?? carta.length;
-    const antes = carta.slice(0, inicio);
-    const despues = carta.slice(fin);
-    const insertado = `${antes}${texto} ${despues}`;
 
-    if (insertado.length > LIMITE_CARTA) return;
-
-    setCarta(insertado);
+    setCarta(resultado);
+    setSugerenciaActiva(esActiva ? null : texto);
     limpiarError("carta");
 
     window.requestAnimationFrame(() => {
       if (!area) return;
       area.focus();
-      const posicion = Math.min(antes.length + texto.length + 1, insertado.length);
+      const posicion = esActiva ? resultado.length : Math.min(texto.length + 1, resultado.length);
       area.setSelectionRange(posicion, posicion);
     });
   }
@@ -90,6 +100,7 @@ export default function FormularioCarta({ ocupado, onEnviar }: Props) {
     setNombre("");
     setCiudad("");
     setCarta("");
+    setSugerenciaActiva(null);
   }
 
   return (
@@ -197,14 +208,17 @@ export default function FormularioCarta({ ocupado, onEnviar }: Props) {
               </p>
               <div className="flex flex-wrap gap-2" aria-describedby="ayuda-sugerencias">
                 {SUGERENCIAS.map((sugerencia) => {
-                  const noCabe = carta.length + sugerencia.length + 1 > LIMITE_CARTA;
+                  const esActiva = sugerencia === sugerenciaActiva;
+                  const noCabe =
+                    !esActiva && resultadoSugerencia(sugerencia).length > LIMITE_CARTA;
                   return (
                     <button
                       key={sugerencia}
                       type="button"
                       className="chip"
+                      aria-pressed={esActiva}
                       disabled={noCabe || deshabilitado}
-                      onClick={() => agregarSugerencia(sugerencia)}
+                      onClick={() => aplicarSugerencia(sugerencia)}
                     >
                       {sugerencia}
                     </button>
@@ -221,7 +235,11 @@ export default function FormularioCarta({ ocupado, onEnviar }: Props) {
               placeholder="Querido Santa…"
               value={carta}
               onChange={(evento) => {
-                setCarta(evento.target.value.slice(0, LIMITE_CARTA));
+                const valor = evento.target.value.slice(0, LIMITE_CARTA);
+                setCarta(valor);
+                if (sugerenciaActiva && !valor.startsWith(sugerenciaActiva)) {
+                  setSugerenciaActiva(null);
+                }
                 limpiarError("carta");
               }}
               aria-invalid={errores.carta ? "true" : undefined}
